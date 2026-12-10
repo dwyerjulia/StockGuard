@@ -8,10 +8,22 @@ import type {
 
 const API_URL = 'http://localhost:3000/api';
 
+const checkSession = (response: Response): void => {
+    if (response.status === 401) {
+        window.location.replace('/login');
+
+        throw new Error(
+            'Your session has expired. Please log in again.'
+        );
+    }
+};
+
 export const getProducts = async (): Promise<Product[]> => {
     const response = await fetch(`${API_URL}/variants`, {
         credentials: 'include'
     });
+
+    checkSession(response);
 
     if (!response.ok) {
         throw new Error('Failed to retrieve products');
@@ -31,6 +43,8 @@ export const createSale = async (
         },
         body: JSON.stringify(sale)
     });
+
+    checkSession(response);
 
     const data: SaleResponse = await response.json();
 

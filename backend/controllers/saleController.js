@@ -25,8 +25,8 @@ const createSale = async (req, res) => {
             });
         }
 
-        const currentQuantity = cart.get(item.variant_id) || 0;
-        const newQuantity = currentQuantity + item.quantity;
+        const newQuantity =
+            (cart.get(item.variant_id) || 0) + item.quantity;
 
         if (newQuantity > 2147483647) {
             return res.status(400).json({
@@ -37,10 +37,13 @@ const createSale = async (req, res) => {
         cart.set(item.variant_id, newQuantity);
     }
 
-    const cartItems = Array.from(cart, ([variant_id, quantity]) => ({
-        variant_id,
-        quantity
-    })).sort((a, b) => a.variant_id - b.variant_id);
+    const cartItems = Array.from(
+        cart,
+        ([variant_id, quantity]) => ({
+            variant_id,
+            quantity
+        })
+    ).sort((a, b) => a.variant_id - b.variant_id);
 
     let connection;
     let transactionStarted = false;
@@ -51,24 +54,7 @@ const createSale = async (req, res) => {
         await connection.beginTransaction();
         transactionStarted = true;
 
-        const [users] = await connection.execute(`
-            SELECT user_id
-            FROM users
-            WHERE email = ?
-            AND is_active = TRUE
-            AND role = 'employee'
-        `, ['employee@stockguard.com']);
-
-        if (users.length === 0) {
-            await connection.rollback();
-            transactionStarted = false;
-
-            return res.status(400).json({
-                message: 'Demo employee account not found'
-            });
-        }
-
-        const userId = users[0].user_id;
+        const userId = req.user.user_id;
 
         let totalCents = 0;
 
@@ -76,20 +62,21 @@ const createSale = async (req, res) => {
         const blockedItems = [];
 
         for (const item of cartItems) {
-            const [variants] = await connection.execute(`
-                SELECT
+            const [variants] = await connection.execute(
+                `SELECT
                     v.variant_id,
                     v.sku,
                     v.stock_quantity,
                     p.name,
                     p.price
-                FROM product_variants v
-                INNER JOIN products p
+                 FROM product_variants v
+                 INNER JOIN products p
                     ON v.product_id = p.product_id
-                WHERE v.variant_id = ?
-                AND p.is_active = TRUE
-                FOR UPDATE
-            `, [item.variant_id]);
+                 WHERE v.variant_id = ?
+                    AND p.is_active = TRUE
+                 FOR UPDATE`,
+                [item.variant_id]
+            );
 
             if (variants.length === 0) {
                 await connection.rollback();
@@ -133,21 +120,22 @@ const createSale = async (req, res) => {
             transactionStarted = false;
 
             for (const item of blockedItems) {
-                await connection.execute(`
-                    INSERT INTO overselling_attempts
-                        (
-                            variant_id,
-                            user_id,
-                            requested_quantity,
-                            available_quantity
-                        )
-                    VALUES (?, ?, ?, ?)
-                `, [
-                    item.variant_id,
-                    userId,
-                    item.requested_quantity,
-                    item.available_quantity
-                ]);
+                await connection.execute(
+                    `INSERT INTO overselling_attempts
+                    (
+                        variant_id,
+                        user_id,
+                        requested_quantity,
+                        available_quantity
+                    )
+                    VALUES (?, ?, ?, ?)`,
+                    [
+                        item.variant_id,
+                        userId,
+                        item.requested_quantity,
+                        item.available_quantity
+                    ]
+                );
             }
 
             return res.status(409).json({
@@ -171,45 +159,54 @@ const createSale = async (req, res) => {
 
         const totalAmount = (totalCents / 100).toFixed(2);
 
-        const [saleResult] = await connection.execute(`
-            INSERT INTO sales
-                (user_id, total_amount)
-            VALUES (?, ?)
-        `, [userId, totalAmount]);
+        const [saleResult] = await connection.execute(
+            `INSERT INTO sales
+            (
+                user_id,
+                total_amount
+            )
+            VALUES (?, ?)`,
+            [
+                userId,
+                totalAmount
+            ]
+        );
 
         const saleId = saleResult.insertId;
 
         for (const item of saleItems) {
-            const [updateResult] = await connection.execute(`
-                UPDATE product_variants
-                SET stock_quantity = stock_quantity - ?
-                WHERE variant_id = ?
-                AND stock_quantity >= ?
-            `, [
-                item.quantity,
-                item.variant_id,
-                item.quantity
-            ]);
+            const [updateResult] = await connection.execute(
+                `UPDATE product_variants
+                 SET stock_quantity = stock_quantity - ?
+                 WHERE variant_id = ?
+                    AND stock_quantity >= ?`,
+                [
+                    item.quantity,
+                    item.variant_id,
+                    item.quantity
+                ]
+            );
 
             if (updateResult.affectedRows !== 1) {
                 throw new Error('Inventory update failed');
             }
 
-            await connection.execute(`
-                INSERT INTO sale_items
-                    (
-                        sale_id,
-                        variant_id,
-                        quantity,
-                        unit_price
-                    )
-                VALUES (?, ?, ?, ?)
-            `, [
-                saleId,
-                item.variant_id,
-                item.quantity,
-                item.unit_price
-            ]);
+            await connection.execute(
+                `INSERT INTO sale_items
+                (
+                    sale_id,
+                    variant_id,
+                    quantity,
+                    unit_price
+                )
+                VALUES (?, ?, ?, ?)`,
+                [
+                    saleId,
+                    item.variant_id,
+                    item.quantity,
+                    item.unit_price
+                ]
+            );
         }
 
         await connection.commit();
@@ -248,19 +245,23 @@ const createSale = async (req, res) => {
 
 const getSales = async (req, res) => {
     try {
-        const [sales] = await db.query(`
-            SELECT
+        const [sales] = await db.execute(
+            `SELECT
                 s.sale_id,
                 s.total_amount,
                 s.created_at,
                 CONCAT(
-                    u.first_name, ' ', u.last_name
+                    u.first_name,
+                    ' ',
+                    u.last_name
                 ) AS employee_name
-            FROM sales s
-            INNER JOIN users u
+             FROM sales s
+             INNER JOIN users u
                 ON s.user_id = u.user_id
-            ORDER BY s.created_at DESC, s.sale_id DESC
-        `);
+             ORDER BY
+                s.created_at DESC,
+                s.sale_id DESC`
+        );
 
         res.status(200).json(sales);
 
@@ -274,20 +275,23 @@ const getSales = async (req, res) => {
 };
 
 const getSaleById = async (req, res) => {
-    try {
-        const { id } = req.params;
+    const { id } = req.params;
 
-        const [sales] = await db.execute(`
-            SELECT
+    try {
+        const [sales] = await db.execute(
+            `SELECT
                 s.*,
                 CONCAT(
-                    u.first_name, ' ', u.last_name
+                    u.first_name,
+                    ' ',
+                    u.last_name
                 ) AS employee_name
-            FROM sales s
-            INNER JOIN users u
+             FROM sales s
+             INNER JOIN users u
                 ON s.user_id = u.user_id
-            WHERE s.sale_id = ?
-        `, [id]);
+             WHERE s.sale_id = ?`,
+            [id]
+        );
 
         if (sales.length === 0) {
             return res.status(404).json({
@@ -295,20 +299,21 @@ const getSaleById = async (req, res) => {
             });
         }
 
-        const [items] = await db.execute(`
-            SELECT
+        const [items] = await db.execute(
+            `SELECT
                 si.*,
                 p.name,
                 v.sku,
                 v.size,
                 v.colour
-            FROM sale_items si
-            INNER JOIN product_variants v
+             FROM sale_items si
+             INNER JOIN product_variants v
                 ON si.variant_id = v.variant_id
-            INNER JOIN products p
+             INNER JOIN products p
                 ON v.product_id = p.product_id
-            WHERE si.sale_id = ?
-        `, [id]);
+             WHERE si.sale_id = ?`,
+            [id]
+        );
 
         res.status(200).json({
             ...sales[0],
