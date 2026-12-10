@@ -38,9 +38,26 @@ function Navbar() {
     return (
         <nav className="navbar">
             <div className="navbar-brand">
-                <h2>StockGuard POS</h2>
-                <span>Protect every sale.</span>
-            </div>
+
+    <img
+        src="/stockguard-logo.svg"
+        alt=""
+        className="navbar-logo"
+    />
+
+    <div className="navbar-brand-text">
+
+        <span className="navbar-brand-name">
+            StockGuard POS
+        </span>
+
+        <span className="navbar-brand-tagline">
+            Smarter sales. Protected inventory.
+        </span>
+
+    </div>
+
+</div>
 
             <div className="navbar-links">
                 <NavLink to="/" end>

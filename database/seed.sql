@@ -45,3 +45,35 @@ VALUES
     (8, 'MS-BLK-S', 'S', 'Black', 0),
     (8, 'MS-BLK-M', 'M', 'Black', 2),
     (8, 'MS-BLK-L', 'L', 'Black', 5);
+
+    UPDATE products
+SET image_url = '/images/knit-sweater.jpg'
+WHERE name = 'Knit Sweater';
+
+UPDATE products
+SET image_url = '/images/tailored-pants.jpg'
+WHERE name = 'Tailored Pants';
+
+UPDATE products
+SET image_url = '/images/linen-blouse.jpg'
+WHERE name = 'Linen Blouse';
+
+UPDATE products
+SET image_url = '/images/everyday-tote.jpg'
+WHERE name = 'Everyday Tote';
+
+UPDATE products
+SET image_url = '/images/straight-leg-jeans.jpg'
+WHERE name = 'Straight Leg Jeans';
+
+UPDATE products
+SET image_url = '/images/classic-blazer.jpg'
+WHERE name = 'Classic Blazer';
+
+UPDATE products
+SET image_url = '/images/basic-tshirt.jpg'
+WHERE name = 'Basic T-Shirt';
+
+UPDATE products
+SET image_url = '/images/midi-skirt.jpg'
+WHERE name = 'Midi Skirt';

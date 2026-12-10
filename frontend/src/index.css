@@ -23,3 +23,56 @@ button {
 button:disabled {
     cursor: not-allowed;
 }
+
+:root {
+    --primary: #24483f;
+    --secondary: #39816b;
+    --accent: #dcebe3;
+    --background: #f6f7f5;
+    --text: #252c2a;
+    --surface: #ffffff;
+    --border: #dce5df;
+    --muted: #68756e;
+    --danger: #a12626;
+    --warning: #946b21;
+}
+
+body {
+    background: var(--background);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+button {
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 3px;
+}
+
+button:disabled {
+    cursor: not-allowed;
+}
+
+::selection {
+    background: var(--accent);
+    color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
