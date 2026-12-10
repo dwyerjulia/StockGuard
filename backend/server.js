@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const session = require('express-session');
+
 require('dotenv').config();
 
 const db = require('./config/database');
@@ -7,20 +9,66 @@ const db = require('./config/database');
 const productRoutes = require('./routes/productRoutes');
 const variantRoutes = require('./routes/variantRoutes');
 const saleRoutes = require('./routes/saleRoutes');
+const authRoutes = require('./routes/authRoutes');
 
 const app = express();
 
 const PORT = process.env.PORT || 3000;
 
+const FRONTEND_URL =
+    process.env.FRONTEND_URL || 'http://localhost:5173';
+
+if (!process.env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET is missing from .env');
+}
+
 app.use(cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173'
+    origin: FRONTEND_URL,
+    credentials: true
 }));
 
 app.use(express.json());
 
+app.use(session({
+    name: 'stockguard.sid',
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        maxAge: 8 * 60 * 60 * 1000
+    }
+}));
+
+app.use((req, res, next) => {
+    const protectedMethods = [
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE'
+    ];
+
+    const origin = req.get('Origin');
+
+    if (
+        protectedMethods.includes(req.method) &&
+        origin &&
+        origin !== FRONTEND_URL
+    ) {
+        return res.status(403).json({
+            message: 'Request origin is not allowed'
+        });
+    }
+
+    next();
+});
+
 app.use('/api/products', productRoutes);
 app.use('/api/variants', variantRoutes);
 app.use('/api/sales', saleRoutes);
+app.use('/api/auth', authRoutes);
 
 app.get('/', (req, res) => {
     res.json({
@@ -43,6 +91,7 @@ app.get('/api/health/database', async (req, res) => {
             status: 'success',
             message: 'Database connection successful'
         });
+
     } catch (error) {
         console.error(error);
 
@@ -54,5 +103,7 @@ app.get('/api/health/database', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-    console.log(`StockGuard server running on http://localhost:${PORT}`);
+    console.log(
+        `StockGuard server running on http://localhost:${PORT}`
+    );
 });
