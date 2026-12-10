@@ -1,5 +1,4 @@
 const express = require('express');
-const router = express.Router();
 
 const {
     createSale,
@@ -7,10 +6,19 @@ const {
     getSaleById
 } = require('../controllers/saleController');
 
+const {
+    requireAuth,
+    requireManager
+} = require('../middleware/authMiddleware');
+
+const router = express.Router();
+
+router.use(requireAuth);
+
 router.post('/', createSale);
 
-router.get('/', getSales);
+router.get('/', requireManager, getSales);
 
-router.get('/:id', getSaleById);
+router.get('/:id', requireManager, getSaleById);
 
 module.exports = router;

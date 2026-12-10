@@ -77,3 +77,69 @@ main p {
         padding: 20px;
     }
 }
+
+.navbar-account {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+}
+
+.navbar-user {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.navbar-user strong {
+    font-size: 14px;
+    color: #ffffff;
+}
+
+.navbar-role {
+    font-size: 11px;
+    color: #dcebe3;
+    text-transform: capitalize;
+}
+
+.logout-button {
+    padding: 9px 16px;
+    border: 1px solid #b9d8c8;
+    border-radius: 6px;
+    background-color: transparent;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.logout-button:hover:not(:disabled) {
+    background-color: #39816b;
+}
+
+.logout-button:disabled {
+    opacity: 0.6;
+}
+
+.navbar-error {
+    color: #ffcccc;
+    font-size: 12px;
+}
+
+.auth-loading {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background-color: #f6f7f5;
+    color: #24483f;
+}
+
+.auth-loading h2 {
+    margin-bottom: 8px;
+}
+
+.auth-loading p {
+    color: #626e68;
+    font-size: 14px;
+}

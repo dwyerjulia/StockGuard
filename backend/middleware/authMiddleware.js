@@ -8,17 +8,12 @@ const requireAuth = async (req, res, next) => {
     }
 
     try {
-        const [users] = await db.execute(`
-            SELECT
-                user_id,
-                first_name,
-                last_name,
-                email,
-                role
-            FROM users
-            WHERE user_id = ?
-            AND is_active = TRUE
-        `, [req.session.userId]);
+        const [users] = await db.execute(
+            `SELECT user_id, first_name, last_name, email, role
+             FROM users
+             WHERE user_id = ? AND is_active = TRUE`,
+            [req.session.userId]
+        );
 
         if (users.length === 0) {
             return res.status(401).json({

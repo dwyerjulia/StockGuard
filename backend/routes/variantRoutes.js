@@ -1,10 +1,17 @@
 const express = require('express');
-const router = express.Router();
 
 const {
     getVariants,
     getVariantById
 } = require('../controllers/variantController');
+
+const {
+    requireAuth
+} = require('../middleware/authMiddleware');
+
+const router = express.Router();
+
+router.use(requireAuth);
 
 router.get('/', getVariants);
 
