@@ -6,6 +6,16 @@ import type {
     AuthResponse
 } from '../types/User';
 
+import type { InventoryItem } from '../types/Inventory';
+
+import type {
+    InventoryAdjustment,
+    CorrectionRequestData,
+    ApprovalData,
+    RejectionData,
+    CorrectionResponse
+} from '../types/InventoryAdjustment';
+
 const API_URL = 'http://localhost:3000/api';
 
 const checkSession = (response: Response): void => {
@@ -105,4 +115,121 @@ export const logoutUser = async (): Promise<void> => {
     if (!response.ok && response.status !== 401) {
         throw new Error('Unable to log out');
     }
+};
+
+export const getInventory = async (): Promise<InventoryItem[]> => {
+    const response = await fetch(`${API_URL}/inventory`, {
+        credentials: 'include'
+    });
+
+    checkSession(response);
+
+    if (!response.ok) {
+        throw new Error('Failed to retrieve inventory');
+    }
+
+    return response.json();
+};
+
+export const getCorrectionRequests = async (
+    status?: 'pending' | 'approved' | 'rejected'
+): Promise<InventoryAdjustment[]> => {
+    const url = status
+        ? `${API_URL}/corrections?status=${status}`
+        : `${API_URL}/corrections`;
+
+    const response = await fetch(url, {
+        credentials: 'include'
+    });
+
+    checkSession(response);
+
+    if (!response.ok) {
+        throw new Error('Failed to retrieve correction requests');
+    }
+
+    return response.json();
+};
+
+export const createCorrectionRequest = async (
+    request: CorrectionRequestData
+): Promise<CorrectionResponse> => {
+    const response = await fetch(`${API_URL}/corrections`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(request)
+    });
+
+    checkSession(response);
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.message || 'Failed to submit correction request'
+        );
+    }
+
+    return data;
+};
+
+export const approveCorrectionRequest = async (
+    id: number,
+    approval: ApprovalData
+): Promise<CorrectionResponse> => {
+    const response = await fetch(
+        `${API_URL}/corrections/${id}/approve`,
+        {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(approval)
+        }
+    );
+
+    checkSession(response);
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.message || 'Failed to approve correction request'
+        );
+    }
+
+    return data;
+};
+
+export const rejectCorrectionRequest = async (
+    id: number,
+    rejection: RejectionData
+): Promise<CorrectionResponse> => {
+    const response = await fetch(
+        `${API_URL}/corrections/${id}/reject`,
+        {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(rejection)
+        }
+    );
+
+    checkSession(response);
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.message || 'Failed to reject correction request'
+        );
+    }
+
+    return data;
 };
