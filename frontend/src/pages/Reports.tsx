@@ -8,6 +8,8 @@ import type {
     SalesHistory
 } from '../types/Report';
 
+import type { ReportFilter } from '../types/ReportFilter';
+
 import {
     getReportSummary,
     getDailyReport,
@@ -21,6 +23,7 @@ import DailyActivityChart from '../components/DailyActivityChart';
 import SalesHistoryTable from '../components/SalesHistoryTable';
 import BlockedSalesTable from '../components/BlockedSalesTable';
 import AdjustmentReportTable from '../components/AdjustmentReportTable';
+import ReportFilters from '../components/ReportFilters';
 
 import '../styles/reports.css';
 
@@ -44,6 +47,13 @@ function Reports() {
 
     const [activeTab, setActiveTab] =
         useState<ReportTab>('sales');
+
+    const [filters, setFilters] = useState<ReportFilter>({
+        startDate: '',
+        endDate: '',
+        employee: 'All',
+        product: ''
+    });
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -124,6 +134,118 @@ function Reports() {
         }
     };
 
+    const clearFilters = () => {
+        setFilters({
+            startDate: '',
+            endDate: '',
+            employee: 'All',
+            product: ''
+        });
+    };
+
+    const employees = Array.from(
+        new Set([
+            ...sales.map(sale => sale.employee_name),
+
+            ...blockedSales.map(
+                attempt => attempt.employee_name
+            ),
+
+            ...adjustments.map(
+                adjustment => adjustment.requested_by_name
+            )
+        ])
+    ).sort();
+
+    const invalidDateRange =
+        filters.startDate !== '' &&
+        filters.endDate !== '' &&
+        filters.startDate > filters.endDate;
+
+    const matchesDateRange = (dateString: string) => {
+        if (invalidDateRange) {
+            return false;
+        }
+
+        const date = new Date(dateString);
+
+        if (Number.isNaN(date.getTime())) {
+            return false;
+        }
+
+        const year = date.getFullYear();
+
+        const month = String(
+            date.getMonth() + 1
+        ).padStart(2, '0');
+
+        const day = String(
+            date.getDate()
+        ).padStart(2, '0');
+
+        const recordDate = `${year}-${month}-${day}`;
+
+        const matchesStart =
+            filters.startDate === '' ||
+            recordDate >= filters.startDate;
+
+        const matchesEnd =
+            filters.endDate === '' ||
+            recordDate <= filters.endDate;
+
+        return matchesStart && matchesEnd;
+    };
+
+    const matchesEmployee = (employeeName: string) => {
+        return (
+            filters.employee === 'All' ||
+            employeeName === filters.employee
+        );
+    };
+
+    const matchesProduct = (
+        productName: string,
+        sku: string
+    ) => {
+        const searchTerm =
+            filters.product.trim().toLowerCase();
+
+        return (
+            searchTerm === '' ||
+            productName.toLowerCase().includes(searchTerm) ||
+            sku.toLowerCase().includes(searchTerm)
+        );
+    };
+
+    const filteredSales = sales.filter(sale => {
+        return (
+            matchesDateRange(sale.created_at) &&
+            matchesEmployee(sale.employee_name)
+        );
+    });
+
+    const filteredBlockedSales = blockedSales.filter(attempt => {
+        return (
+            matchesDateRange(attempt.created_at) &&
+            matchesEmployee(attempt.employee_name) &&
+            matchesProduct(
+                attempt.product_name,
+                attempt.sku
+            )
+        );
+    });
+
+    const filteredAdjustments = adjustments.filter(adjustment => {
+        return (
+            matchesDateRange(adjustment.created_at) &&
+            matchesEmployee(adjustment.requested_by_name) &&
+            matchesProduct(
+                adjustment.product_name,
+                adjustment.sku
+            )
+        );
+    });
+
     return (
         <main className="reports-page">
 
@@ -200,32 +322,46 @@ function Reports() {
                         <div className="report-correction-grid">
 
                             <div className="report-correction-stat">
+
                                 <span>Pending Requests</span>
 
                                 <strong className="report-pending">
                                     {summary.pending_corrections}
                                 </strong>
+
                             </div>
 
                             <div className="report-correction-stat">
+
                                 <span>Approved Requests</span>
 
                                 <strong className="report-positive">
                                     {summary.approved_corrections}
                                 </strong>
+
                             </div>
 
                             <div className="report-correction-stat">
+
                                 <span>Rejected Requests</span>
 
                                 <strong className="report-negative">
                                     {summary.rejected_corrections}
                                 </strong>
+
                             </div>
 
                         </div>
 
                     </section>
+
+                    <ReportFilters
+                        filters={filters}
+                        onChange={setFilters}
+                        employees={employees}
+                        onClear={clearFilters}
+                        productFilterEnabled={activeTab !== 'sales'}
+                    />
 
                     <div className="reports-tabs">
 
@@ -239,7 +375,7 @@ function Reports() {
                                 setActiveTab('sales')
                             }
                         >
-                            Sales History ({sales.length})
+                            Sales History ({filteredSales.length})
                         </button>
 
                         <button
@@ -252,7 +388,8 @@ function Reports() {
                                 setActiveTab('blocked')
                             }
                         >
-                            Blocked Items ({blockedSales.length})
+                            Blocked Items
+                            ({filteredBlockedSales.length})
                         </button>
 
                         <button
@@ -266,7 +403,7 @@ function Reports() {
                             }
                         >
                             Inventory Adjustments
-                            ({adjustments.length})
+                            ({filteredAdjustments.length})
                         </button>
 
                     </div>
@@ -277,6 +414,7 @@ function Reports() {
                             <>
 
                                 <div className="report-section-header">
+
                                     <div>
                                         <h2>Successful Sales</h2>
 
@@ -286,12 +424,14 @@ function Reports() {
                                     </div>
 
                                     <span>
-                                        {sales.length} records
+                                        Showing {filteredSales.length} of
+                                        {' '}{sales.length} records
                                     </span>
+
                                 </div>
 
                                 <SalesHistoryTable
-                                    sales={sales}
+                                    sales={filteredSales}
                                 />
 
                             </>
@@ -301,6 +441,7 @@ function Reports() {
                             <>
 
                                 <div className="report-section-header">
+
                                     <div>
                                         <h2>Blocked Checkout Items</h2>
 
@@ -311,12 +452,14 @@ function Reports() {
                                     </div>
 
                                     <span>
-                                        {blockedSales.length} records
+                                        Showing {filteredBlockedSales.length} of
+                                        {' '}{blockedSales.length} records
                                     </span>
+
                                 </div>
 
                                 <BlockedSalesTable
-                                    attempts={blockedSales}
+                                    attempts={filteredBlockedSales}
                                 />
 
                             </>
@@ -326,6 +469,7 @@ function Reports() {
                             <>
 
                                 <div className="report-section-header">
+
                                     <div>
                                         <h2>Inventory Adjustment Report</h2>
 
@@ -336,12 +480,14 @@ function Reports() {
                                     </div>
 
                                     <span>
-                                        {adjustments.length} records
+                                        Showing {filteredAdjustments.length} of
+                                        {' '}{adjustments.length} records
                                     </span>
+
                                 </div>
 
                                 <AdjustmentReportTable
-                                    adjustments={adjustments}
+                                    adjustments={filteredAdjustments}
                                 />
 
                             </>
