@@ -3,9 +3,18 @@ import StockBadge from './StockBadge';
 
 interface ProductCardProps {
     product: Product;
+    onAddToCart: (product: Product) => void;
+    cartQuantity: number;
 }
 
-function ProductCard({ product }: ProductCardProps) {
+function ProductCard({
+    product,
+    onAddToCart,
+    cartQuantity
+}: ProductCardProps) {
+    const remainingStock =
+        product.stock_quantity - cartQuantity;
+
     return (
         <div className="product-card">
             <div className="product-image">
@@ -43,13 +52,22 @@ function ProductCard({ product }: ProductCardProps) {
                     threshold={product.low_stock_threshold}
                 />
 
+                {cartQuantity > 0 && (
+                    <p className="in-cart-message">
+                        {cartQuantity} currently in cart
+                    </p>
+                )}
+
                 <button
                     className="add-to-cart-button"
-                    disabled
+                    onClick={() => onAddToCart(product)}
+                    disabled={remainingStock <= 0}
                 >
                     {product.stock_quantity === 0
                         ? 'Out of Stock'
-                        : 'Add to Cart'}
+                        : remainingStock <= 0
+                            ? 'Stock Limit Reached'
+                            : 'Add to Cart'}
                 </button>
             </div>
         </div>
