@@ -4,31 +4,39 @@ import StockBadge from './StockBadge';
 interface ProductCardProps {
     product: Product;
     onAddToCart: (product: Product) => void;
+    onRequestCorrection: (product: Product) => void;
     cartQuantity: number;
 }
 
 function ProductCard({
     product,
     onAddToCart,
+    onRequestCorrection,
     cartQuantity
 }: ProductCardProps) {
     const remainingStock =
         product.stock_quantity - cartQuantity;
 
     return (
-        <div className="product-card">
+        <article className="product-card">
+
             <div className="product-image">
+
                 {product.image_url ? (
                     <img
                         src={product.image_url}
                         alt={product.name}
                     />
                 ) : (
-                    <span>{product.category}</span>
+                    <div className="product-image-placeholder">
+                        {product.category}
+                    </div>
                 )}
+
             </div>
 
             <div className="product-details">
+
                 <span className="product-category">
                     {product.category}
                 </span>
@@ -36,11 +44,11 @@ function ProductCard({
                 <h3>{product.name}</h3>
 
                 <p className="product-variant">
-                    {product.colour} / {product.size}
+                    {product.colour} | {product.size}
                 </p>
 
                 <p className="product-sku">
-                    SKU: {product.sku}
+                    {product.sku}
                 </p>
 
                 <p className="product-price">
@@ -53,8 +61,8 @@ function ProductCard({
                 />
 
                 {cartQuantity > 0 && (
-                    <p className="in-cart-message">
-                        {cartQuantity} currently in cart
+                    <p className="product-cart-quantity">
+                        In cart: {cartQuantity}
                     </p>
                 )}
 
@@ -69,8 +77,19 @@ function ProductCard({
                             ? 'Stock Limit Reached'
                             : 'Add to Cart'}
                 </button>
+
+                <button
+                    className="request-correction-button"
+                    onClick={() =>
+                        onRequestCorrection(product)
+                    }
+                >
+                    Request Stock Correction
+                </button>
+
             </div>
-        </div>
+
+        </article>
     );
 }
 

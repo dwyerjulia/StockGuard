@@ -11,6 +11,7 @@ import ProductFilters from '../components/ProductFilters';
 import Cart from '../components/Cart';
 import CheckoutMessage from '../components/CheckoutMessage';
 import InventorySummary from '../components/InventorySummary';
+import StockCorrectionForm from '../components/StockCorrectionForm';
 
 import '../styles/pos.css';
 
@@ -20,9 +21,6 @@ function POS() {
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-
-    const [refreshing, setRefreshing] = useState(false);
-    const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
@@ -34,6 +32,17 @@ function POS() {
     const [checkoutResult, setCheckoutResult] =
         useState<SaleResponse | null>(null);
 
+    const [refreshing, setRefreshing] = useState(false);
+
+    const [lastUpdated, setLastUpdated] =
+        useState<Date | null>(null);
+
+    const [selectedCorrectionProduct, setSelectedCorrectionProduct] =
+        useState<Product | null>(null);
+
+    const [correctionSuccess, setCorrectionSuccess] =
+        useState('');
+
     const checkoutInProgress = useRef(false);
 
     useEffect(() => {
@@ -43,12 +52,14 @@ function POS() {
 
                 setProducts(data);
                 setLastUpdated(new Date());
+
             } catch (error) {
-                if (error instanceof Error) {
-                    setError(error.message);
-                } else {
-                    setError('Unable to load products');
-                }
+                setError(
+                    error instanceof Error
+                        ? error.message
+                        : 'Unable to load products'
+                );
+
             } finally {
                 setLoading(false);
             }
@@ -61,11 +72,12 @@ function POS() {
         const data = await getProducts();
 
         setProducts(data);
+        setLastUpdated(new Date());
 
-        setCart((previousCart) =>
-            previousCart.map((item) => {
+        setCart(previousCart =>
+            previousCart.map(item => {
                 const updatedProduct = data.find(
-                    (product) =>
+                    product =>
                         product.variant_id ===
                         item.product.variant_id
                 );
@@ -83,35 +95,38 @@ function POS() {
     };
 
     const handleRefresh = async () => {
-    if (
-        checkoutInProgress.current ||
-        checkoutLocked ||
-        refreshing
-    ) {
-        return;
-    }
+        if (
+            checkoutInProgress.current ||
+            checkoutLocked ||
+            refreshing ||
+            selectedCorrectionProduct
+        ) {
+            return;
+        }
 
-    checkoutInProgress.current = true;
-    setRefreshing(true);
+        checkoutInProgress.current = true;
+        setRefreshing(true);
 
-    try {
-        await refreshProducts();
-        setError('');
-    } catch {
-        setError(
-            'Unable to refresh inventory. Please try again.'
-        );
-    } finally {
-        checkoutInProgress.current = false;
-        setRefreshing(false);
-    }
+        try {
+            await refreshProducts();
+            setError('');
+
+        } catch {
+            setError(
+                'Unable to refresh inventory. Please try again.'
+            );
+
+        } finally {
+            checkoutInProgress.current = false;
+            setRefreshing(false);
+        }
     };
 
     const categories = Array.from(
-        new Set(products.map((product) => product.category))
+        new Set(products.map(product => product.category))
     ).sort();
 
-    const filteredProducts = products.filter((product) => {
+    const filteredProducts = products.filter(product => {
         const searchTerm = search.trim().toLowerCase();
 
         const matchesSearch =
@@ -124,13 +139,15 @@ function POS() {
             category === 'All' ||
             product.category === category;
 
-        const matchesStock =
+        const matchesStatus =
             stockStatus === 'All' ||
             product.inventory_status === stockStatus;
 
-        return matchesSearch &&
+        return (
+            matchesSearch &&
             matchesCategory &&
-            matchesStock;
+            matchesStatus
+        );
     });
 
     const clearFilters = () => {
@@ -143,14 +160,15 @@ function POS() {
         if (
             checkoutInProgress.current ||
             checkoutLocked ||
+            selectedCorrectionProduct ||
             product.stock_quantity <= 0
         ) {
             return;
         }
 
-        setCart((previousCart) => {
+        setCart(previousCart => {
             const existingItem = previousCart.find(
-                (item) =>
+                item =>
                     item.product.variant_id ===
                     product.variant_id
             );
@@ -163,7 +181,7 @@ function POS() {
                     return previousCart;
                 }
 
-                return previousCart.map((item) =>
+                return previousCart.map(item =>
                     item.product.variant_id === product.variant_id
                         ? {
                             ...item,
@@ -176,7 +194,7 @@ function POS() {
             return [
                 ...previousCart,
                 {
-                    product: product,
+                    product,
                     quantity: 1
                 }
             ];
@@ -184,35 +202,38 @@ function POS() {
     };
 
     const increaseQuantity = (variantId: number) => {
-        if (checkoutInProgress.current || checkoutLocked) {
+        if (
+            checkoutInProgress.current ||
+            checkoutLocked ||
+            selectedCorrectionProduct
+        ) {
             return;
         }
 
-        setCart((previousCart) =>
-            previousCart.map((item) => {
-                if (
-                    item.product.variant_id === variantId &&
-                    item.quantity < item.product.stock_quantity
-                ) {
-                    return {
+        setCart(previousCart =>
+            previousCart.map(item =>
+                item.product.variant_id === variantId &&
+                item.quantity < item.product.stock_quantity
+                    ? {
                         ...item,
                         quantity: item.quantity + 1
-                    };
-                }
-
-                return item;
-            })
+                    }
+                    : item
+            )
         );
     };
 
     const decreaseQuantity = (variantId: number) => {
-        if (checkoutInProgress.current) {
+        if (
+            checkoutInProgress.current ||
+            selectedCorrectionProduct
+        ) {
             return;
         }
 
-        setCart((previousCart) =>
+        setCart(previousCart =>
             previousCart
-                .map((item) =>
+                .map(item =>
                     item.product.variant_id === variantId
                         ? {
                             ...item,
@@ -220,25 +241,30 @@ function POS() {
                         }
                         : item
                 )
-                .filter((item) => item.quantity > 0)
+                .filter(item => item.quantity > 0)
         );
     };
 
     const removeFromCart = (variantId: number) => {
-        if (checkoutInProgress.current) {
+        if (
+            checkoutInProgress.current ||
+            selectedCorrectionProduct
+        ) {
             return;
         }
 
-        setCart((previousCart) =>
+        setCart(previousCart =>
             previousCart.filter(
-                (item) =>
-                    item.product.variant_id !== variantId
+                item => item.product.variant_id !== variantId
             )
         );
     };
 
     const clearCart = () => {
-        if (checkoutInProgress.current) {
+        if (
+            checkoutInProgress.current ||
+            selectedCorrectionProduct
+        ) {
             return;
         }
 
@@ -250,9 +276,11 @@ function POS() {
             cart.length === 0 ||
             checkoutInProgress.current ||
             checkoutLocked ||
+            selectedCorrectionProduct ||
             cart.some(
-                (item) =>
-                    item.quantity > item.product.stock_quantity
+                item =>
+                    item.quantity >
+                    item.product.stock_quantity
             )
         ) {
             return;
@@ -265,7 +293,7 @@ function POS() {
 
         try {
             const sale = {
-                items: cart.map((item) => ({
+                items: cart.map(item => ({
                     variant_id: item.product.variant_id,
                     quantity: item.quantity
                 }))
@@ -285,139 +313,242 @@ function POS() {
             ) {
                 try {
                     await refreshProducts();
+
                 } catch {
                     setCheckoutLocked(true);
 
                     setError(
-                        'Inventory could not be refreshed. ' +
-                        'Refresh the page before starting another sale.'
+                        'Inventory could not be refreshed. Refresh the page before starting another sale.'
                     );
                 }
+
             } else {
                 setCheckoutLocked(true);
 
                 setError(
-                    'Unexpected checkout response. ' +
-                    'Verify the sales records before trying again.'
+                    'Unexpected checkout response. Verify the sales records before trying again.'
                 );
             }
-        } catch (error) {
-            const message = error instanceof Error
-                ? error.message
-                : 'Unable to complete the checkout request';
 
+        } catch (error) {
             setCheckoutResult({
                 status: 'error',
-                message: message
+                message:
+                    error instanceof Error
+                        ? error.message
+                        : 'Unable to complete the checkout request'
             });
 
             setCheckoutLocked(true);
 
             setError(
-                'The sale outcome could not be confirmed. ' +
-                'Check the sales records before retrying.'
+                'The sale outcome could not be confirmed. Check the sales records before retrying.'
             );
+
         } finally {
             checkoutInProgress.current = false;
             setProcessing(false);
         }
     };
 
+    const openCorrectionForm = (product: Product) => {
+        if (
+            checkoutInProgress.current ||
+            checkoutLocked ||
+            selectedCorrectionProduct
+        ) {
+            return;
+        }
+
+        setCorrectionSuccess('');
+        setSelectedCorrectionProduct(product);
+    };
+
+    const closeCorrectionForm = () => {
+        setSelectedCorrectionProduct(null);
+    };
+
+    const handleCorrectionSuccess = (message: string) => {
+        setSelectedCorrectionProduct(null);
+        setCorrectionSuccess(message);
+    };
+
     return (
-      <main className="pos-page">
-        <div className="pos-header">
-          <div>
-            <h1>Point of Sale</h1>
+        <main className="pos-page">
 
-            <p>Search products and complete customer purchases.</p>
-          </div>
+            <div className="pos-header">
 
-          <div className="inventory-refresh">
-            <button
-              className="refresh-button"
-              onClick={handleRefresh}
-              disabled={loading || refreshing || processing || checkoutLocked}
-            >
-              {refreshing ? "Refreshing..." : "Refresh Inventory"}
-            </button>
+                <div>
+                    <h1>Point of Sale</h1>
 
-            {lastUpdated && (
-              <span className="last-updated">
-                Last updated: {lastUpdated.toLocaleTimeString()}
-              </span>
-            )}
-          </div>
-        </div>
+                    <p>
+                        Search products and complete customer purchases.
+                    </p>
+                </div>
 
-        {checkoutResult && (
-          <CheckoutMessage
-            result={checkoutResult}
-            onClose={() => setCheckoutResult(null)}
-          />
-        )}
+                <div className="inventory-refresh">
 
-        {checkoutLocked && (
-          <div className="error-message" role="alert">
-            {error}
-          </div>
-        )}
+                    <button
+                        className="refresh-button"
+                        onClick={handleRefresh}
+                        disabled={
+                            loading ||
+                            refreshing ||
+                            processing ||
+                            checkoutLocked ||
+                            selectedCorrectionProduct !== null
+                        }
+                    >
+                        {refreshing
+                            ? 'Refreshing...'
+                            : 'Refresh Inventory'}
+                    </button>
 
-        {!loading && !error && <InventorySummary products={products} />}
+                    {lastUpdated && (
+                        <span className="last-updated">
+                            Last updated:
+                            {' '}
+                            {lastUpdated.toLocaleTimeString()}
+                        </span>
+                    )}
 
-        <div className="pos-layout">
-          <section className="catalogue-section">
-            <div className="catalogue-header">
-              <h2>Product Catalogue</h2>
+                </div>
 
-              <span>
-                Showing {filteredProducts.length} of {products.length} product
-                variants
-              </span>
             </div>
 
-            <ProductFilters
-              search={search}
-              setSearch={setSearch}
-              category={category}
-              setCategory={setCategory}
-              stockStatus={stockStatus}
-              setStockStatus={setStockStatus}
-              categories={categories}
-              clearFilters={clearFilters}
-            />
+            {checkoutResult && (
+                <CheckoutMessage
+                    result={checkoutResult}
+                    onClose={() => setCheckoutResult(null)}
+                />
+            )}
 
-            {loading && <p className="loading-message">Loading products...</p>}
+            {correctionSuccess && (
+                <div
+                    className="stock-correction-success"
+                    role="status"
+                >
+                    <div>
+                        <strong>
+                            Correction Request Submitted
+                        </strong>
 
-            {error && !checkoutLocked && (
-              <div className="error-message">{error}</div>
+                        <p>{correctionSuccess}</p>
+
+                        <p>
+                            Inventory will remain unchanged until
+                            a manager approves your request.
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={() => setCorrectionSuccess('')}
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
+
+            {checkoutLocked && (
+                <div className="error-message" role="alert">
+                    {error}
+                </div>
             )}
 
             {!loading && !error && (
-              <fieldset
-                className="catalogue-controls"
-                disabled={processing || refreshing || checkoutLocked}
-              >
-                <ProductContainer
-                  products={filteredProducts}
-                  cart={cart}
-                  onAddToCart={addToCart}
-                />
-              </fieldset>
+                <InventorySummary products={products} />
             )}
-          </section>
 
-          <Cart
-            cart={cart}
-            onIncrease={increaseQuantity}
-            onDecrease={decreaseQuantity}
-            onRemove={removeFromCart}
-            onClear={clearCart}
-            onCheckout={handleCheckout}
-            processing={processing || refreshing}
-            checkoutLocked={checkoutLocked}
-          />
-        </div>
-      </main>
+            <div className="pos-layout">
+
+                <section className="catalogue-section">
+
+                    <div className="catalogue-header">
+
+                        <h2>Product Catalogue</h2>
+
+                        <span>
+                            Showing {filteredProducts.length} of
+                            {' '}
+                            {products.length} product variants
+                        </span>
+
+                    </div>
+
+                    <ProductFilters
+                        search={search}
+                        setSearch={setSearch}
+                        category={category}
+                        setCategory={setCategory}
+                        stockStatus={stockStatus}
+                        setStockStatus={setStockStatus}
+                        categories={categories}
+                        clearFilters={clearFilters}
+                    />
+
+                    {loading && (
+                        <p className="loading-message">
+                            Loading products...
+                        </p>
+                    )}
+
+                    {error && !checkoutLocked && (
+                        <div className="error-message">
+                            {error}
+                        </div>
+                    )}
+
+                    {!loading && !error && (
+                        <fieldset
+                            className="catalogue-controls"
+                            disabled={
+                                processing ||
+                                refreshing ||
+                                checkoutLocked ||
+                                selectedCorrectionProduct !== null
+                            }
+                        >
+
+                            <ProductContainer
+                                products={filteredProducts}
+                                cart={cart}
+                                onAddToCart={addToCart}
+                                onRequestCorrection={
+                                    openCorrectionForm
+                                }
+                            />
+
+                        </fieldset>
+                    )}
+
+                </section>
+
+                <Cart
+                    cart={cart}
+                    onIncrease={increaseQuantity}
+                    onDecrease={decreaseQuantity}
+                    onRemove={removeFromCart}
+                    onClear={clearCart}
+                    onCheckout={handleCheckout}
+                    processing={
+                        processing ||
+                        refreshing ||
+                        selectedCorrectionProduct !== null
+                    }
+                    checkoutLocked={checkoutLocked}
+                />
+
+            </div>
+
+            {selectedCorrectionProduct && (
+                <StockCorrectionForm
+                    product={selectedCorrectionProduct}
+                    onClose={closeCorrectionForm}
+                    onSuccess={handleCorrectionSuccess}
+                />
+            )}
+
+        </main>
     );
 }
 
