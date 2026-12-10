@@ -16,6 +16,14 @@ import type {
     CorrectionResponse
 } from '../types/InventoryAdjustment';
 
+import type {
+    ReportSummary,
+    DailyReport,
+    BlockedSale,
+    AdjustmentReport,
+    SalesHistory
+} from '../types/Report';
+
 const API_URL = 'http://localhost:3000/api';
 
 const checkSession = (response: Response): void => {
@@ -233,3 +241,93 @@ export const rejectCorrectionRequest = async (
 
     return data;
 };
+
+export const getReportSummary =
+    async (): Promise<ReportSummary> => {
+        const response = await fetch(
+            `${API_URL}/reports/summary`,
+            {
+                credentials: 'include'
+            }
+        );
+
+        checkSession(response);
+
+        if (!response.ok) {
+            throw new Error('Failed to retrieve report summary');
+        }
+
+        return response.json();
+    };
+
+export const getDailyReport =
+    async (): Promise<DailyReport[]> => {
+        const response = await fetch(
+            `${API_URL}/reports/daily`,
+            {
+                credentials: 'include'
+            }
+        );
+
+        checkSession(response);
+
+        if (!response.ok) {
+            throw new Error('Failed to retrieve daily report');
+        }
+
+        return response.json();
+    };
+
+export const getBlockedSales =
+    async (): Promise<BlockedSale[]> => {
+        const response = await fetch(
+            `${API_URL}/reports/blocked-sales`,
+            {
+                credentials: 'include'
+            }
+        );
+
+        checkSession(response);
+
+        if (!response.ok) {
+            throw new Error('Failed to retrieve blocked checkout items');
+        }
+
+        return response.json();
+    };
+
+export const getAdjustmentReport =
+    async (): Promise<AdjustmentReport[]> => {
+        const response = await fetch(
+            `${API_URL}/reports/adjustments`,
+            {
+                credentials: 'include'
+            }
+        );
+
+        checkSession(response);
+
+        if (!response.ok) {
+            throw new Error('Failed to retrieve adjustment report');
+        }
+
+        return response.json();
+    };
+
+export const getSalesHistory =
+    async (): Promise<SalesHistory[]> => {
+        const response = await fetch(
+            `${API_URL}/sales`,
+            {
+                credentials: 'include'
+            }
+        );
+
+        checkSession(response);
+
+        if (!response.ok) {
+            throw new Error('Failed to retrieve sales history');
+        }
+
+        return response.json();
+    };
