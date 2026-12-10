@@ -72,7 +72,7 @@ correction approvals and reporting.
 Passwords are hashed using bcrypt, and user permissions are enforced 
 on both the frontend and backend.
 
-![StockGuard Login Page](screenshots/login.png)
+![StockGuard Login Page](./screenshots/login.PNG)
 
 *The login interface provides separate employee and manager access, 
 ensuring that users can only access functionality appropriate to 
@@ -96,10 +96,10 @@ This feature directly addresses one of the problems I encountered
 while working with Shopify, where employees were able to accidentally 
 sell products that were already sold out in the system.
 
-![StockGuard Point of Sale](screenshots/employeepos1.png)
-![StockGuard Point of Sale](screenshots/employeepos2.png)
-![StockGuard Point of Sale](screenshots/employeerequest1.png)
-![StockGuard Point of Sale](screenshots/employeerequest2.png)
+![StockGuard Point of Sale](./screenshots/employeepos1.PNG)
+![StockGuard Point of Sale](./screenshots/employeepos2.PNG)
+![StockGuard Point of Sale](./screenshots/employeerequest1.PNG)
+![StockGuard Point of Sale](./screenshots/employeerequest2.PNG)
 
 *The point-of-sale interface displays individual product variants, 
 pricing, available inventory and shopping cart quantities to help 
@@ -125,10 +125,10 @@ the physical inventory. Each reviewed request records the employee
 who submitted it, the manager who reviewed it, the original quantity 
 and the outcome of the review.
 
-![StockGuard Inventory Management](screenshots/inventory1.png)
-![StockGuard Inventory Management](screenshots/inventory2.png)
-![StockGuard Inventory Management](screenshots/inventory3.png)
-![StockGuard Inventory Management](screenshots/inventory4.png)
+![StockGuard Inventory Management](./screenshots/inventory1.PNG)
+![StockGuard Inventory Management](./screenshots/inventory2.PNG)
+![StockGuard Inventory Management](./screenshots/inventory3.PNG)
+![StockGuard Inventory Management](./screenshots/inventory4.PNG)
 
 *The inventory management dashboard allows managers to monitor 
 stock levels and review employee correction requests while 
@@ -159,10 +159,10 @@ was not always straightforward. Recording blocked checkout items
 and inventory corrections gives managers additional information 
 when investigating recurring inventory problems.
 
-![StockGuard Reports and Analytics](screenshots/reports1.png)
-![StockGuard Reports and Analytics](screenshots/reports2.png)
-![StockGuard Reports and Analytics](screenshots/reports3.png)
-![StockGuard Reports and Analytics](screenshots/reports4.png)
+![StockGuard Reports and Analytics](./screenshots/reports1.PNG)
+![StockGuard Reports and Analytics](./screenshots/reports2.PNG)
+![StockGuard Reports and Analytics](./screenshots/reports3.PNG)
+![StockGuard Reports and Analytics](./screenshots/reports4.PNG)
 
 *The reporting dashboard allows managers to monitor sales activity, 
 identify prevented overselling attempts and review the accuracy 
