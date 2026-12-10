@@ -10,6 +10,7 @@ import ProductContainer from '../components/ProductContainer';
 import ProductFilters from '../components/ProductFilters';
 import Cart from '../components/Cart';
 import CheckoutMessage from '../components/CheckoutMessage';
+import InventorySummary from '../components/InventorySummary';
 
 import '../styles/pos.css';
 
@@ -19,6 +20,9 @@ function POS() {
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    const [refreshing, setRefreshing] = useState(false);
+    const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
@@ -38,6 +42,7 @@ function POS() {
                 const data = await getProducts();
 
                 setProducts(data);
+                setLastUpdated(new Date());
             } catch (error) {
                 if (error instanceof Error) {
                     setError(error.message);
@@ -75,6 +80,31 @@ function POS() {
                 };
             })
         );
+    };
+
+    const handleRefresh = async () => {
+    if (
+        checkoutInProgress.current ||
+        checkoutLocked ||
+        refreshing
+    ) {
+        return;
+    }
+
+    checkoutInProgress.current = true;
+    setRefreshing(true);
+
+    try {
+        await refreshProducts();
+        setError('');
+    } catch {
+        setError(
+            'Unable to refresh inventory. Please try again.'
+        );
+    } finally {
+        checkoutInProgress.current = false;
+        setRefreshing(false);
+    }
     };
 
     const categories = Array.from(
@@ -294,88 +324,100 @@ function POS() {
     };
 
     return (
-        <main className="pos-page">
-            <div className="pos-header">
-                <h1>Point of Sale</h1>
+      <main className="pos-page">
+        <div className="pos-header">
+          <div>
+            <h1>Point of Sale</h1>
 
-                <p>
-                    Search products and complete customer purchases.
-                </p>
+            <p>Search products and complete customer purchases.</p>
+          </div>
+
+          <div className="inventory-refresh">
+            <button
+              className="refresh-button"
+              onClick={handleRefresh}
+              disabled={loading || refreshing || processing || checkoutLocked}
+            >
+              {refreshing ? "Refreshing..." : "Refresh Inventory"}
+            </button>
+
+            {lastUpdated && (
+              <span className="last-updated">
+                Last updated: {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {checkoutResult && (
+          <CheckoutMessage
+            result={checkoutResult}
+            onClose={() => setCheckoutResult(null)}
+          />
+        )}
+
+        {checkoutLocked && (
+          <div className="error-message" role="alert">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && <InventorySummary products={products} />}
+
+        <div className="pos-layout">
+          <section className="catalogue-section">
+            <div className="catalogue-header">
+              <h2>Product Catalogue</h2>
+
+              <span>
+                Showing {filteredProducts.length} of {products.length} product
+                variants
+              </span>
             </div>
 
-            {checkoutResult && (
-                <CheckoutMessage
-                    result={checkoutResult}
-                    onClose={() => setCheckoutResult(null)}
-                />
+            <ProductFilters
+              search={search}
+              setSearch={setSearch}
+              category={category}
+              setCategory={setCategory}
+              stockStatus={stockStatus}
+              setStockStatus={setStockStatus}
+              categories={categories}
+              clearFilters={clearFilters}
+            />
+
+            {loading && <p className="loading-message">Loading products...</p>}
+
+            {error && !checkoutLocked && (
+              <div className="error-message">{error}</div>
             )}
 
-            {checkoutLocked && (
-                <div className="error-message" role="alert">
-                    {error}
-                </div>
-            )}
-
-            <div className="pos-layout">
-                <section className="catalogue-section">
-                    <div className="catalogue-header">
-                        <h2>Product Catalogue</h2>
-
-                        <span>
-                            Showing {filteredProducts.length} of{' '}
-                            {products.length} product variants
-                        </span>
-                    </div>
-
-                    <ProductFilters
-                        search={search}
-                        setSearch={setSearch}
-                        category={category}
-                        setCategory={setCategory}
-                        stockStatus={stockStatus}
-                        setStockStatus={setStockStatus}
-                        categories={categories}
-                        clearFilters={clearFilters}
-                    />
-
-                    {loading && (
-                        <p className="loading-message">
-                            Loading products...
-                        </p>
-                    )}
-
-                    {error && !checkoutLocked && (
-                        <div className="error-message">
-                            {error}
-                        </div>
-                    )}
-
-                    {!loading && !error && (
-                        <fieldset
-                            className="catalogue-controls"
-                            disabled={processing || checkoutLocked}
-                        >
-                            <ProductContainer
-                                products={filteredProducts}
-                                cart={cart}
-                                onAddToCart={addToCart}
-                            />
-                        </fieldset>
-                    )}
-                </section>
-
-                <Cart
-                    cart={cart}
-                    onIncrease={increaseQuantity}
-                    onDecrease={decreaseQuantity}
-                    onRemove={removeFromCart}
-                    onClear={clearCart}
-                    onCheckout={handleCheckout}
-                    processing={processing}
-                    checkoutLocked={checkoutLocked}
+            {!loading && !error && (
+              <fieldset
+                className="catalogue-controls"
+                disabled={processing || refreshing || checkoutLocked}
+              >
+                <ProductContainer
+                  products={filteredProducts}
+                  cart={cart}
+                  onAddToCart={addToCart}
                 />
-            </div>
-        </main>
+              </fieldset>
+            )}
+          </section>
+
+          <Cart
+            cart={cart}
+            onIncrease={increaseQuantity}
+            onDecrease={decreaseQuantity}
+            onRemove={removeFromCart}
+            onClear={clearCart}
+            onCheckout={handleCheckout}
+            processing={processing || refreshing}
+            checkoutLocked={checkoutLocked}
+          />
+        </div>
+      </main>
     );
 }
 
