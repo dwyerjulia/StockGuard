@@ -276,8 +276,287 @@ const getCorrectionRequests = async (req, res) => {
     }
 };
 
+const approveCorrectionRequest = async (req, res) => {
+    const adjustmentId = Number(req.params.id);
+
+    const {
+        approved_quantity,
+        review_notes
+    } = req.body || {};
+
+    if (
+        !Number.isSafeInteger(adjustmentId) ||
+        adjustmentId <= 0 ||
+        adjustmentId > 2147483647
+    ) {
+        return res.status(400).json({
+            message: 'Invalid correction request ID'
+        });
+    }
+
+    if (
+        !Number.isSafeInteger(approved_quantity) ||
+        approved_quantity < 0 ||
+        approved_quantity > 2147483647
+    ) {
+        return res.status(400).json({
+            message: 'Approved quantity must be a non-negative integer'
+        });
+    }
+
+    if (
+        review_notes !== undefined &&
+        (
+            typeof review_notes !== 'string' ||
+            review_notes.trim().length > 1000
+        )
+    ) {
+        return res.status(400).json({
+            message: 'Invalid review notes'
+        });
+    }
+
+    let connection;
+    let transactionStarted = false;
+
+    try {
+        connection = await db.getConnection();
+
+        await connection.beginTransaction();
+        transactionStarted = true;
+
+        const [requestLookup] = await connection.execute(
+            `SELECT variant_id
+             FROM inventory_adjustments
+             WHERE adjustment_id = ?`,
+            [adjustmentId]
+        );
+
+        if (requestLookup.length === 0) {
+            await connection.rollback();
+            transactionStarted = false;
+
+            return res.status(404).json({
+                message: 'Correction request not found'
+            });
+        }
+
+        const variantId = requestLookup[0].variant_id;
+
+        const [variants] = await connection.execute(
+            `SELECT
+                v.variant_id,
+                v.stock_quantity,
+                p.is_active
+             FROM product_variants v
+             INNER JOIN products p
+                ON v.product_id = p.product_id
+             WHERE v.variant_id = ?
+             FOR UPDATE`,
+            [variantId]
+        );
+
+        if (
+            variants.length === 0 ||
+            !variants[0].is_active
+        ) {
+            await connection.rollback();
+            transactionStarted = false;
+
+            return res.status(404).json({
+                message: 'Active product variant not found'
+            });
+        }
+
+        const [requests] = await connection.execute(
+            `SELECT *
+             FROM inventory_adjustments
+             WHERE adjustment_id = ?
+             FOR UPDATE`,
+            [adjustmentId]
+        );
+
+        if (requests.length === 0) {
+            await connection.rollback();
+            transactionStarted = false;
+
+            return res.status(404).json({
+                message: 'Correction request not found'
+            });
+        }
+
+        const request = requests[0];
+        const variant = variants[0];
+
+        if (request.status !== 'pending') {
+            await connection.rollback();
+            transactionStarted = false;
+
+            return res.status(409).json({
+                message: 'This request has already been reviewed'
+            });
+        }
+
+        if (
+            variant.stock_quantity !== request.previous_quantity
+        ) {
+            await connection.rollback();
+            transactionStarted = false;
+
+            return res.status(409).json({
+                message: 'Inventory has changed since this request was submitted. Reject this request and submit a new correction after verifying inventory.',
+                previous_quantity: request.previous_quantity,
+                current_quantity: variant.stock_quantity
+            });
+        }
+
+        await connection.execute(
+            `UPDATE product_variants
+             SET stock_quantity = ?
+             WHERE variant_id = ?`,
+            [
+                approved_quantity,
+                request.variant_id
+            ]
+        );
+
+        const [updateResult] = await connection.execute(
+            `UPDATE inventory_adjustments
+             SET
+                approved_quantity = ?,
+                reviewed_by = ?,
+                review_notes = ?,
+                status = 'approved',
+                reviewed_at = CURRENT_TIMESTAMP
+             WHERE adjustment_id = ?
+                AND status = 'pending'`,
+            [
+                approved_quantity,
+                req.user.user_id,
+                review_notes?.trim() || null,
+                adjustmentId
+            ]
+        );
+
+        if (updateResult.affectedRows !== 1) {
+            throw new Error('Correction request update failed');
+        }
+
+        await connection.commit();
+        transactionStarted = false;
+
+        res.status(200).json({
+            status: 'success',
+            message: 'Correction request approved successfully',
+            adjustment_id: adjustmentId,
+            variant_id: request.variant_id,
+            previous_quantity: variant.stock_quantity,
+            approved_quantity
+        });
+
+    } catch (error) {
+        if (connection && transactionStarted) {
+            try {
+                await connection.rollback();
+            } catch (rollbackError) {
+                console.error(rollbackError);
+            }
+        }
+
+        console.error(error);
+
+        res.status(500).json({
+            message: 'Failed to approve correction request'
+        });
+
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+};
+
+const rejectCorrectionRequest = async (req, res) => {
+    const adjustmentId = Number(req.params.id);
+
+    const { review_notes } = req.body || {};
+
+    if (
+        !Number.isSafeInteger(adjustmentId) ||
+        adjustmentId <= 0 ||
+        adjustmentId > 2147483647
+    ) {
+        return res.status(400).json({
+            message: 'Invalid correction request ID'
+        });
+    }
+
+    if (
+        typeof review_notes !== 'string' ||
+        review_notes.trim().length === 0 ||
+        review_notes.trim().length > 1000
+    ) {
+        return res.status(400).json({
+            message: 'Please provide a reason for rejecting the request'
+        });
+    }
+
+    try {
+        const [result] = await db.execute(
+            `UPDATE inventory_adjustments
+             SET
+                reviewed_by = ?,
+                review_notes = ?,
+                approved_quantity = NULL,
+                status = 'rejected',
+                reviewed_at = CURRENT_TIMESTAMP
+             WHERE adjustment_id = ?
+                AND status = 'pending'`,
+            [
+                req.user.user_id,
+                review_notes.trim(),
+                adjustmentId
+            ]
+        );
+
+        if (result.affectedRows === 0) {
+            const [requests] = await db.execute(
+                `SELECT adjustment_id, status
+                 FROM inventory_adjustments
+                 WHERE adjustment_id = ?`,
+                [adjustmentId]
+            );
+
+            if (requests.length === 0) {
+                return res.status(404).json({
+                    message: 'Correction request not found'
+                });
+            }
+
+            return res.status(409).json({
+                message: 'This request has already been reviewed'
+            });
+        }
+
+        res.status(200).json({
+            status: 'success',
+            message: 'Correction request rejected successfully',
+            adjustment_id: adjustmentId
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: 'Failed to reject correction request'
+        });
+    }
+};
+
 module.exports = {
     getInventory,
     createCorrectionRequest,
-    getCorrectionRequests
+    getCorrectionRequests,
+    approveCorrectionRequest,
+    rejectCorrectionRequest
 };
